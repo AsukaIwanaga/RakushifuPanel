@@ -1083,7 +1083,7 @@
       for (const s of Object.keys(PANELS)) PANELS[s]().classList.remove('open');
       reflectPanel.classList.add('open'); wsLanesPanel.classList.add('open');
       persistPanels(); repositionShiftPanel(); renderWsLanes();
-      withReflectLock(renderReflectPlan);
+      withReflectLock(renderReflectPlan).then(() => { if ($('#asgList')) withReflectLock(renderAsgPlan); });
       renderSdMemo();
     }, 1200);
   }
@@ -6723,6 +6723,25 @@
           continue;
         }
         if (overlap.length > 1) { manualRow(`${gl} ${hm(s)}-${hm(e)}：既存の勤務が複数重なる→手動`); continue; }
+        // 別区分（例: 正社員セクション）に「休み」の線がある日は、新しく引かずにその線の区分ごと変えて引き直す
+        // （本人2026-12-15「ラインのセクションそのものを変えないといけない」）
+        const offOther = (curByUser[uid] || []).filter((x) => x.off || x.start_as_min == null || x.end_as_min == null);
+        if (offOther.length === 1) {
+          const o = offOther[0];
+          rows.push({
+            kind: 'retime', user_id: uid, name: g.name, genre: gl,
+            desc: `${g2label(o.attending_genre_id) || '別区分'} 休み → ${gl} ${hm(s)}-${hm(e)} に引く（区分変更）${restLabel}` + warnTxt,
+            bar_id: o.id, trim: null,
+            payload: { schedule: {
+              id: o.id, attending_store_id: o.attending_store_id, attending_genre_id: genreId,
+              start_hour: Math.floor(s / 60), start_minute: s % 60,
+              end_hour: Math.floor(e / 60), end_minute: e % 60,
+              rest_times: restApi, off: false, off_type: 0,
+              store_task_ids: fullTaskIds, company_special_holiday_id: o.company_special_holiday_id,
+            } },
+          });
+          continue;
+        }
         rows.push({
           kind: 'create', user_id: uid, name: g.name, genre: gl,
           desc: `新しく ${gl} ${hm(s)}-${hm(e)} を引く${restLabel}`
@@ -6738,6 +6757,16 @@
         continue;
       }
       const wasOff = ex.off || ex.start_as_min == null || ex.end_as_min == null;
+      if (wasOff) {
+        // この区分は「休み」だが、別区分に時間の重なる勤務がある（例: 竹内 K休み＋正社員10-19）。
+        // 休み線を引き直すと「他のシフトと時間が重複」で400。削除はしない決まりなので手動に回す（2026-12-15）
+        const dup = (curByUser[uid] || []).filter((x) => x.id !== ex.id && !x.off && x.start_as_min != null
+          && x.end_as_min != null && x.start_as_min < e && x.end_as_min > s);
+        if (dup.length) {
+          manualRow(`${gl}は休み線・${dup.map((x) => `${g2label(x.attending_genre_id) || '別区分'} ${hm(x.start_as_min)}-${hm(x.end_as_min)}`).join('・')}が既にある→どちらかの線をらくしふで手で消してから再確認（自動では消しません）`);
+          continue;
+        }
+      }
       if (!wasOff) {
         const sameTime = ex.start_as_min === s && ex.end_as_min === e;
         const sameRest = restEq(apiRestToMin(ex.rest_times).sort(), rests.map((r) => [r[0], r[1]]).sort());
@@ -6916,6 +6945,8 @@
       r.applied = true;
       // 反映後はゴースト/実数を取り直す
       renderSheet();
+      // 外枠が変わったら割り当ての差分も取り直す（本人2026-12-15「割り当ての付与がない」＝外枠を引いた後の割り当てが出ていなかった）
+      setTimeout(() => { if ($('#asgList')) withReflectLock(renderAsgPlan); }, 800);
       return true;
     } catch (e) {
       if (rowEl) rowEl.classList.add('err');
@@ -7635,7 +7666,7 @@
   //   （勉強会・面接など）。それと重なる枠は割り当て側を落とす。
   // ・休憩は らくしふの現在値をそのまま送る（時間・休憩は変えない）。枠は休憩とシフト範囲でクリップ。
   // ・スケジューラーで割り当てを保存していない人のシフトは触らない。
-  const ASG_VOCAB = ['IN', 'サカ', 'D', 'QC', 'FS', 'MS', 'AC', 'All', 'FK', '配送', 'スタンバイ', '事務', 'トレーニング'];
+  const ASG_VOCAB = ['IN', 'サカ', 'D', 'QC', 'FS', 'MS', 'AC', 'All', 'FK', '配送', 'スタンバイ', '発注', '事務', 'トレーニング'];
   let asgRows = null, asgStoreId = null;
   async function buildAsgPlan(date) {
     const iso = ymd(date);
@@ -7674,7 +7705,7 @@
       const want = []; const unknown = new Set(); let dropped = 0;
       for (let m = s.start_as_min; m < s.end_as_min; m += 5) {
         const i = Math.floor((m - 360) / 30);
-        const nm = (i >= 0 && i < 36) ? a[i] : null;
+        const nm = (i >= 0 && i < a.length) ? a[i] : null;   // スケジューラーは6:00〜25:00の38コマ（2026-12-15）
         if (!nm) continue;
         if (blocked(m)) { if (!(rests.some(([rs, re]) => rs <= m && m < re))) dropped += 5; continue; }
         const id = nameToId[nm] || nameToId[stripNote(nm)];
