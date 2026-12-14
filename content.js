@@ -813,7 +813,7 @@
         letter-spacing: 0; text-transform: none; }
       .section-title button:hover { border-color: var(--ink); }
       /* 反映を実行する系＝未実施のアクション。赤(アクセント)で「これから押す」と分かるように */
-      #reflectPlan, #taskPlan, #ckPlan, #reflectMonthScan, #taskMonthScan, #ckMonthScan, #memoLE {
+      #reflectPlan, #taskPlan, #ckPlan, #reflectMonthScan, #taskMonthScan, #ckMonthScan, #memoLE, #sdMemoPlan, #sdMemoGo {
         border-color: var(--accent); color: var(--accent); font-weight: 600; }
       #reflectPlan:hover, #taskPlan:hover, #ckPlan:hover, #reflectMonthScan:hover, #taskMonthScan:hover, #ckMonthScan:hover, #memoLE:hover {
         background: var(--accent); color: #fff; border-color: var(--accent); }
@@ -891,7 +891,7 @@
     <button id="awsToggle" title="仮WS マンスリー（月の一覧・らくしふと違う日。Shift+クリックで他と併用）"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="9" height="3.6" rx="1.8" stroke-dasharray="3 2"/><rect x="8" y="10.2" width="12" height="3.6" rx="1.8" stroke-dasharray="3 2"/><path d="M14.5 19.6l5.2-5.2 1.7 1.7-5.2 5.2H14.5z"/></svg></button>
     <!-- 反映パネルは2026-08-08撤去（本人「もう多分これいらない」・原案→反映ワークフロー廃止済み）。
          コードは温存し入口だけ非表示。復活はこの display:none を外すだけ。 -->
-    <button id="reflectToggle" style="display:none" title="海賊版らくしふ → らくしふへ反映（Shift+クリックで他と併用）"><svg viewBox="0 0 24 24"><path d="M3 6h13M3 6l3-3M3 6l3 3M21 18H8M21 18l-3-3M21 18l-3 3"/></svg></button>
+    <button id="reflectToggle" title="仮WS（スケジューラー）→ らくしふへ反映（1件ずつ手押し・確定送信はしません。Shift+クリックで他と併用）"><svg viewBox="0 0 24 24"><path d="M3 6h13M3 6l3-3M3 6l3 3M21 18H8M21 18l-3-3M21 18l-3 3"/></svg></button>
     <button id="rfUpdate" style="display:none"></button>
     <div id="shiftPanel">
       <div class="sc-head">
@@ -936,33 +936,36 @@
       <div id="awsBody" class="muted">仮WS マンスリー読込中…</div>
     </div>
     <div id="reflectPanel">
-      <div class="rp-head"><b>海賊版らくしふ → 反映</b>
+      <div class="rp-head"><b>仮WS → らくしふへ反映</b>
         <span class="muted" style="font-size:11px">確定送信はしません／反映は1件ずつ手押し</span>
       </div>
-      <div class="section-title fold" id="draftTitle"><span id="draftFold">▾</span> 希望送信・この日の原案
+      <div class="section-title fold" id="draftTitle" style="display:none"><span id="draftFold">▾</span> 希望送信・この日の原案
         <select id="draftMonth" title="送信する月（らくしふの表示月とは無関係に選べます）"></select>
         <button id="draftSend" title="選択した月の希望シフトをShiftDraftへ送る">希望送信</button>
         <a id="draftOpen" href="http://mac-mini.tail1f88ff.ts.net:8790/" target="_blank" rel="noopener">開く↗</a>
       </div>
-      <div id="draft" class="draft muted">-</div>
+      <div id="draft" class="draft muted" style="display:none">-</div>
       <div id="rfCapBox" style="display:none"></div>
       <div class="section-title" style="margin-top:6px">この日を らくしふへ反映
-        <button id="reflectPlan" title="海賊版の原案どおりに、らくしふへシフトのラインを引く（新規作成／時間の引き直し。押した瞬間は書き込みません）">外枠を引く</button>
+        <button id="reflectPlan" title="仮WSどおりに、らくしふへシフトのラインを引く（新規作成／時間・休憩の引き直し。押した瞬間は書き込みません＝差分を出すだけ）">外枠を引く</button>
         <button id="ckPlan" title="温度・日付・廃棄のCKを、この日の勤務者に自動で割り付ける（シフト全域タグ。時間は変えません）">CK割付</button>
-        <button id="taskPlan" title="FK/TRer/TRee/ポジションの区間タスクを原案どおり引く（そのシフトのタスクを丸ごと置換）">中身 FK/TR</button>
+        <button id="taskPlan" style="display:none" title="FK/TRer/TRee/ポジションの区間タスクを原案どおり引く（そのシフトのタスクを丸ごと置換）">中身 FK/TR</button>
       </div>
       <div id="reflect" class="reflect muted">-</div>
+      <div class="section-title" style="margin-top:6px">この日の店舗メモ（スケジューラー④で作った分）
+        <button id="sdMemoPlan" title="スケジューラーの④で保存した店舗メモを読み込みます（押しただけでは書き込みません）">読み込む</button></div>
+      <div id="sdMemo" class="reflect muted">-</div>
       <div class="section-title" style="margin-top:6px">月まとめて
         <select id="reflectMonthSel" title="スキャンする月"></select>
         <button id="reflectMonthScan" title="相違のある日を抽出し、選んだ日をまとめて外枠を反映">外枠 相違日→反映</button>
-        <button id="taskMonthScan" title="中身(区間タスク)に相違のある日を抽出し、選んだ日をまとめて反映">中身 相違日→反映</button>
+        <button id="taskMonthScan" style="display:none" title="中身(区間タスク)に相違のある日を抽出し、選んだ日をまとめて反映">中身 相違日→反映</button>
         <button id="ckMonthScan" title="CK未付与の日を抽出し、選んだ日にまとめてCK割付">CK未付与日→割付</button>
       </div>
       <div id="reflectMonth" class="reflect muted" style="display:none">-</div>
       <div id="taskMonth" class="reflect muted" style="display:none">-</div>
       <div id="ckMonth" class="reflect muted" style="display:none">-</div>
-      <div class="section-title" style="margin-top:6px">期間まとめて（外枠→CK→中身の順）</div>
-      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0">
+      <div class="section-title" style="margin-top:6px;display:none">期間まとめて（外枠→CK→中身の順）</div>
+      <div style="display:none;gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0">
         <input type="date" id="rangeFrom" class="rf-date">
         <span style="font-size:11px;color:var(--ink2)">〜</span>
         <input type="date" id="rangeTo" class="rf-date">
@@ -1073,6 +1076,17 @@
   // 🔀 海賊版→らくしふ反映パネル（右寄せ・他パネルと重ならない）
   $('#reflectToggle').addEventListener('click', (ev) => clickTogglePanel('#reflectToggle', ev));
   if (localStorage.getItem('rfReflectOpen') === '1') { reflectPanel.classList.add('open'); syncToggle('#reflectToggle', true); }
+  // スケジューラーの「④ らくしふに反映」から開かれた時（URL末尾 #sd-reflect）: 反映パネルと📐デイリーWS（🎯割り当ての反映）を
+  // 並べて開き、外枠の差分を出す。書き込みは各行のボタンを押した時だけ（2026-12-15）
+  if (/sd-reflect/.test(location.hash)) {
+    setTimeout(() => {
+      for (const s of Object.keys(PANELS)) PANELS[s]().classList.remove('open');
+      reflectPanel.classList.add('open'); wsLanesPanel.classList.add('open');
+      persistPanels(); repositionShiftPanel(); renderWsLanes();
+      withReflectLock(renderReflectPlan);
+      renderSdMemo();
+    }, 1200);
+  }
 
   // 対象日はらくしふ画面(URLのfrom=)に完全追従（独自の日付移動は廃止）
   $('#reload').addEventListener('click', () => {
@@ -1259,7 +1273,7 @@
   // 要確定＝instructed(指示シフト)が is_shared=false（＝確定・共有されていない）状態。
   // らくしふ上で赤破線「要確定」で出る。これは「シフトに未確定の変更がある」＝依頼が発生、と同義（本人判断）。
   // 検出して WorkLogWeb に変更依頼として起案できるようにする。
-  const g2label = (g) => (g === 2 ? 'F' : g === 3 ? 'K' : '');
+  const g2label = (g) => (g === 2 ? 'F' : g === 3 ? 'K' : g === 17 ? '正' : '');
   async function detectYoukakutei(date) {
     const p = new URLSearchParams(location.search);
     const q = new URLSearchParams();
@@ -6538,13 +6552,33 @@
   }
 
   // 対象日の差分プランを組む。行: {kind, user_id, name, genre, payload, desc, manual?}
+  // 引き直しで時間を縮める時、らくしふは「勤務時間外の業務割振タスクが存在しています」(400)で弾く（2026-12-15 実測）。
+  // → 先にそのシフトの業務割振（区間タスク）を新しい勤務時間の内側に切り詰めてから時間を変える。
+  //   新しい休憩に重なる部分も外す。切り詰め不要なら null。ポジションは後で📐🎯割り当てで引き直す前提
+  function trimTasksFor(ex, s, e, rests, date, storeId) {
+    const cur = (ex && ex.instructed_schedule_store_tasks) || [];
+    if (!cur.length) return null;
+    const out = []; let changed = false;
+    for (const t of cur) {
+      let segs = [[Math.max(t.start_time_as_min, s), Math.min(t.end_time_as_min, e)]];
+      for (const [rs, re] of rests || []) {
+        segs = segs.flatMap(([a, b]) => (re <= a || rs >= b) ? [[a, b]] : [[a, Math.min(b, rs)], [Math.max(a, re), b]]);
+      }
+      segs = segs.filter(([a, b]) => b > a);
+      if (segs.length !== 1 || segs[0][0] !== t.start_time_as_min || segs[0][1] !== t.end_time_as_min) changed = true;
+      for (const [a, b] of segs) out.push({ id: t.store_task_id, start_as_min: a, end_as_min: b });
+    }
+    if (!changed) return null;
+    return { date, storeId, genreId: ex.attending_genre_id,
+      sched: { id: ex.id, rest_times: ex.rest_times || [], store_tasks: out } };
+  }
   async function buildReflectPlan(date) {
     const [draftR, cur, taskMap] = await Promise.all([
-      draftApi('/api/draft-day?date=' + ymd(date)),
+      draftApi('/api/aws-day?date=' + ymd(date)),   // 2026-12-15〜 仮WS（旧=原案 /api/draft-day）
       fetchInstructedRaw(date),
       fetchStoreTaskMap(new URLSearchParams(location.search).get('s')).catch(() => ({})),
     ]);
-    if (!draftR || !draftR.ok) throw new Error('ShiftDraft未達（原案が取れません）');
+    if (!draftR || !draftR.ok) throw new Error('スケジューラー未達（仮WSが取れません）');
     const nameToTaskId = {};
     for (const [id, nm] of Object.entries(taskMap)) nameToTaskId[nm] = +id;
     const asg = draftR.data.assignments || [];
@@ -6569,7 +6603,10 @@
     }
     // F/Kはそのまま。FKだけ所属/ベースにフォールバック。MGT/非生産/勉強会/MTG等の
     // 非オペ業務はF/K勤務ではない → null（外枠は引かない。管理時間は社員シフト等が持つ）。
-    const mapGenre = (glabel, uid) => (glabel === 'F' ? 2 : glabel === 'K' ? 3
+    // 仮WS（/api/aws-day）の社員レーンは genre "MGT"＝らくしふの正社員セクション(17)へ引く（2026-12-15 本人指摘
+    // 「岩永と竹内さん、一致してないのに一致してる判定」＝これまで null で黙って飛ばしていた）
+    const mapGenre = (glabel, uid) => (glabel === 'MGT' && draftR.data.source === 'aws' && belong[uid] === 17) ? 17
+      : (glabel === 'F' ? 2 : glabel === 'K' ? 3
       : glabel === 'FK' ? ((belong[uid] === 2 || belong[uid] === 3) ? belong[uid]
         : (baseGenre[uid] === 2 || baseGenre[uid] === 3) ? baseGenre[uid] : null)
       : null);
@@ -6583,7 +6620,7 @@
     for (const a of asg) {
       if (a.e <= a.s) continue;
       const gid = resolveGid(a);
-      if (gid == null) continue;
+      if (gid == null) { (byUG.__skip ||= []).push(a); continue; }
       const key = `${a.user_id}:${gid}`;
       const g = (byUG[key] ||= { uid: a.user_id, name: a.name, gid, glabel: a.genre, bars: [] });
       g.bars.push(a);
@@ -6605,6 +6642,11 @@
 
     const rows = [];
     let splitSkipped = 0;   // 分割勤務は自動で弾く（本人指定）。件数だけ控える。
+    for (const a of (byUG.__skip || [])) {   // 区分が決められず引けない人も「要手動」で必ず見せる（黙って一致扱いにしない）
+      rows.push({ kind: 'manual', user_id: a.user_id, name: a.name, genre: a.genre, manual: true,
+        desc: `${a.genre} ${hm(a.s)}-${hm(a.e)}：らくしふの区分が決められない→手動` });
+    }
+    delete byUG.__skip;
     for (const g of Object.values(byUG)) {
       const uid = g.uid;
       const manualRow = (desc) => rows.push({
@@ -6669,6 +6711,7 @@
             kind: 'retime', user_id: uid, name: g.name, genre: gl,
             desc: `${g2label(o.attending_genre_id)} ${hm(o.start_as_min)}-${hm(o.end_as_min)} → ${gl} ${hm(s)}-${hm(e)} に引き直す（区分変更）${restLabel}` + warnTxt,
             bar_id: o.id,
+            trim: trimTasksFor(o, s, e, rests, date, cur.storeId),
             payload: { schedule: {
               id: o.id, attending_store_id: o.attending_store_id, attending_genre_id: genreId,
               start_hour: Math.floor(s / 60), start_minute: s % 60,
@@ -6709,6 +6752,7 @@
         desc: (wasOff ? `休み → ${gl} ${hm(s)}-${hm(e)} を引く${restLabel}`
           : `${gl} ${hm(ex.start_as_min)}-${hm(ex.end_as_min)} → ${hm(s)}-${hm(e)} に引き直す${restLabel}`) + warnTxt,
         bar_id: ex.id,
+        trim: wasOff ? null : trimTasksFor(ex, s, e, rests, date, cur.storeId),
         // 実際の成功PUTに合わせた最小ボディ（shift_pattern_id/memo_text を入れると400）。
         // store_task_ids は既存を保持（null不可＝配列で送る）。off は必ず外す。
         payload: { schedule: {
@@ -6795,7 +6839,7 @@
     const auto = reflectRows.filter((r) => !r.manual);
     const matched = reflectRows.filter((r) => r.kind === 'match');
     const manual = reflectRows.filter((r) => r.manual && r.kind !== 'match');
-    if (!reflectRows.length) { el.innerHTML = '<span class="allok">✓ 原案どおり引けています（引く線なし）</span>'; return; }
+    if (!reflectRows.length) { el.innerHTML = '<span class="allok">✓ 仮WSどおり引けています（引く線なし）</span>'; return; }
     const rowHtml = (r, i) => {
       const label = r.kind === 'create' ? '線を引く' : r.kind === 'off' ? '休みにする' : '引き直す';
       const btn = r.manual ? '<span class="muted" style="font-size:11px">要手動</span>'
@@ -6812,7 +6856,7 @@
           + `${esc(r.name)}</span><span class="rwhat">${esc(r.desc)}</span></div>`).join('') + '</details>'
       : '';
     el.innerHTML =
-      `<div class="rf-warn">原案どおりにらくしふへ線を引きます。1行ずつご確認のうえボタンを押してください` +
+      `<div class="rf-warn">仮WSどおりにらくしふへ線を引きます。1行ずつご確認のうえボタンを押してください` +
       `（削除・確定送信は行いません）。${rfCsrf() ? '' : '<b>⚠CSRFトークン未検出：このページをリロードしてください</b>'}</div>` +
       `<div class="rsum">反映できる ${auto.length}件（引く/引き直す/休みにする）`
       + `${manual.length ? ` ／ 要手動 ${manual.length}件` : ''}${matched.length ? ` ／ 一致 ${matched.length}件` : ''}`
@@ -6836,6 +6880,10 @@
 
   // 1行分の実書き込み（POST=新規 / PUT=引直・休み）。DOM非依存。確定には触れない。
   async function reflectRequest(r, token) {
+    if (r.trim && !r.trimmed) {   // 勤務時間外になる業務割振を先に切り詰める（そのシフトの区間タスクを置換）
+      await taskAssignRequest(r.trim.date, r.trim.storeId, r.trim.genreId, r.trim.sched, token);
+      r.trimmed = true;
+    }
     const url = r.kind === 'create' ? '/ajax/admin/schedules' : `/ajax/admin/schedules/${r.bar_id}`;
     const method = r.kind === 'create' ? 'POST' : 'PUT';
     const res = await fetch(url, {
@@ -7082,6 +7130,38 @@
     if (btn) { btn.disabled = false; }
     lastDraftDay = null;
     renderSheet();
+  }
+
+  // ===== スケジューラー④の店舗メモ → らくしふの店舗メモ（2026-12-15）=====
+  // 既存メモは消さない: 既存の行に無い行だけ後ろに足す。書くのは「店舗メモに書く」を押した時だけ
+  async function renderSdMemo() {
+    const box = $('#sdMemo'); box.className = 'reflect';
+    box.innerHTML = '<span class="muted">読み込み中…</span>';
+    const ds = ymd(targetDate);
+    const storeId = new URLSearchParams(location.search).get('s');
+    let r, cur;
+    try {
+      r = await draftApi('/api/memo-day?date=' + ds);
+      cur = ((await dailyMemoMap(storeId, ds, ds))[ds] || '');
+    } catch (e) { box.innerHTML = `<span class="err">失敗: ${esc(e.message)}</span>`; return; }
+    const want = String((r && r.ok && r.data && r.data.text) || '').split('\n').map((t) => t.trim()).filter(Boolean);
+    if (!want.length) { box.innerHTML = '<span class="muted">スケジューラー④で店舗メモが保存されていません</span>'; return; }
+    const have = new Set(String(cur).split('\n').map((t) => t.trim()).filter(Boolean));
+    const add = want.filter((t) => !have.has(t));
+    box.innerHTML = `<div style="font-size:11px">今のらくしふの店舗メモ: ${cur.trim() ? esc(cur).replace(/\n/g, ' / ') : '（空）'}</div>` +
+      (add.length ? `<div style="font-size:12px;margin:4px 0">足す行:<br>${add.map((t) => '・' + esc(t)).join('<br>')}</div>` +
+        `<button id="sdMemoGo">店舗メモに書く（${add.length}行を後ろに足す）</button>`
+        : '<span class="allok">✓ もう入っています</span>');
+    const go = $('#sdMemoGo');
+    if (go) go.onclick = async () => {
+      const token = rfCsrf();
+      if (!token) { alert('CSRFトークンが取れません。ページをリロードしてください。'); return; }
+      go.disabled = true; go.textContent = '送信中';
+      const text = (cur.trim() ? cur.replace(/\s+$/, '') + '\n' : '') + add.join('\n');
+      try { await dailyMemoPost(storeId, ds, text, token); go.textContent = '✓ 書きました'; renderSheet(); }
+      catch (e) { go.disabled = false; go.textContent = '再試行'; box.insertAdjacentHTML('beforeend', `<div class="err">失敗: ${esc(e.message)}</div>`);
+        reportReflectFailure('店舗メモ', targetDate, { name: '', genre: 'memo', payload: { date: ds, text } }, e); }
+    };
   }
 
   // ===== 店舗メモに「【修正客数】###」(LE客数の日予測) を入れる（次1週間・空の日だけ） =====
@@ -7982,6 +8062,7 @@
   };
   $('#draftSend').addEventListener('click', sendWishes);
   $('#reflectPlan').addEventListener('click', () => withReflectLock(renderReflectPlan));
+  $('#sdMemoPlan').addEventListener('click', () => renderSdMemo());
   $('#reflectMonthScan').addEventListener('click', () => withReflectLock(scanReflectMonth));
   $('#reflectMonth').addEventListener('click', (ev) => {
     if (ev.target.id === 'rmRun') { withReflectLock(runMonthReflect); return; }
