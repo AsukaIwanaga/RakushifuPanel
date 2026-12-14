@@ -1083,9 +1083,41 @@
       for (const s of Object.keys(PANELS)) PANELS[s]().classList.remove('open');
       reflectPanel.classList.add('open'); wsLanesPanel.classList.add('open');
       persistPanels(); repositionShiftPanel(); renderWsLanes();
-      withReflectLock(renderReflectPlan).then(() => { if ($('#asgList')) withReflectLock(renderAsgPlan); });
       renderSdMemo();
+      sdAutoReflect();
     }, 1200);
+  }
+  // ④から飛んだら差分を出して、すぐ「外枠と割当を反映しますか？」を出す。はい＝外枠→割り当ての順に全部引く
+  // （本人2026-12-15「いちいち拡張機能の部分を触るの面倒」）。対象は自動で引ける行だけ（要手動・一致は除く）。
+  // 確定送信・削除はしない（create/retime と割り当ての書き込みだけ）。リロード後に二重に聞かないよう #sd-reflect は外す
+  async function sdAutoReflect() {
+    history.replaceState(null, '', location.pathname + location.search);
+    await withReflectLock(renderReflectPlan);
+    await waitFor(() => $('#asgList'), 4000);
+    if ($('#asgList')) await withReflectLock(renderAsgPlan);
+    const rf = (reflectRows || []).filter((r) => !r.manual && !r.applied);
+    const man = (reflectRows || []).filter((r) => r.manual && r.kind !== 'match');
+    const nAsg = (asgRows || []).length;
+    if (!rf.length && !nAsg) return;
+    const msg = `${ymd(targetDate)} の仮WSを、らくしふに反映しますか？\n\n` +
+      `外枠 ${rf.length}件` + (rf.length ? `（${rf.map((r) => r.name).join('・')}）` : '') + `\n割り当て ${nAsg}人\n` +
+      (man.length ? `\n※要手動 ${man.length}件は反映しません（パネルに表示）` : '') +
+      `\n※確定送信・削除はしません`;
+    if (!confirm(msg)) return;
+    let w = 0;
+    await withReflectLock(async () => {
+      for (const r of rf) { if (await applyReflectRow(reflectRows.indexOf(r))) w += 1; }
+      // 外枠が変わった後の形で割り当ての差分を取り直してから引く
+      if (rf.length) await renderAsgPlan();
+      for (let i = 0; i < (asgRows || []).length; i++) { if (await applyAsgRow(i)) w += 1; }
+    });
+    const fail = rf.filter((r) => !r.applied).length;
+    if (fail) { alert(`外枠 ${fail}件が反映できませんでした。パネルの赤い行を見てください。`); return; }
+    scheduleReload(w);
+  }
+  async function waitFor(fn, ms) {
+    const t0 = Date.now();
+    while (!fn() && Date.now() - t0 < ms) await new Promise((r) => setTimeout(r, 150));
   }
 
   // 対象日はらくしふ画面(URLのfrom=)に完全追従（独自の日付移動は廃止）
