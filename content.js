@@ -1099,21 +1099,60 @@
     const man = (reflectRows || []).filter((r) => r.manual && r.kind !== 'match');
     const nAsg = (asgRows || []).length;
     if (!rf.length && !nAsg) return;
-    const msg = `${ymd(targetDate)} の仮WSを、らくしふに反映しますか？\n\n` +
-      `外枠 ${rf.length}件` + (rf.length ? `（${rf.map((r) => r.name).join('・')}）` : '') + `\n割り当て ${nAsg}人\n` +
-      (man.length ? `\n※要手動 ${man.length}件は反映しません（パネルに表示）` : '') +
-      `\n※確定送信・削除はしません`;
-    if (!confirm(msg)) return;
+    const sel = await askReflect(rf, man, asgRows || []);
+    if (!sel) return;
     let w = 0;
     await withReflectLock(async () => {
-      for (const r of rf) { if (await applyReflectRow(reflectRows.indexOf(r))) w += 1; }
+      for (const r of sel.rows) { if (await applyReflectRow(reflectRows.indexOf(r), true)) w += 1; }
       // 外枠が変わった後の形で割り当ての差分を取り直してから引く
-      if (rf.length) await renderAsgPlan();
-      for (let i = 0; i < (asgRows || []).length; i++) { if (await applyAsgRow(i)) w += 1; }
+      if (sel.rows.length) await renderAsgPlan();
+      if (sel.asg) for (let i = 0; i < (asgRows || []).length; i++) { if (await applyAsgRow(i)) w += 1; }
     });
-    const fail = rf.filter((r) => !r.applied).length;
+    const fail = sel.rows.filter((r) => !r.applied).length;
     if (fail) { alert(`外枠 ${fail}件が反映できませんでした。パネルの赤い行を見てください。`); return; }
     scheduleReload(w);
+  }
+  // ④の確認画面（2026-12-17）。何がどう変わるかを1行ずつ出す。確定済みの人は初めはチェックなし＝選んだ時だけ反映。
+  // 返り値 null=やめる / {rows:[選んだ行], asg:割り当ても引くか}
+  function askReflect(rf, man, asg) {
+    return new Promise((done) => {
+      const free = rf.filter((r) => !r.hold), held = rf.filter((r) => r.hold);
+      const clean = (t) => esc(String(t).replace(/　⚠.*/, ''));
+      const line = (r) => `<label class="aq-r"><input type="checkbox" data-i="${rf.indexOf(r)}"${r.hold ? '' : ' checked'}>` +
+        `<b>${esc(r.name)}</b><span${r.kind === 'off' ? ' class="aq-off"' : ''}>${clean(r.desc)}</span></label>`;
+      const d = document.createElement('div');
+      d.id = 'askReflect';
+      d.innerHTML = `<style>
+        #askReflect { position: fixed; inset: 0; z-index: 2147483647; background: rgba(0,0,0,.35); display: grid; place-items: center; }
+        #askReflect .aq { background: #fff; color: #111; border: 1.5px solid #111; width: min(660px, 94vw); max-height: 88vh; display: flex; flex-direction: column; font-size: 13px; }
+        #askReflect .aq-h { padding: 10px 14px; border-bottom: 1.5px solid #111; font-size: 15px; font-weight: 700; }
+        #askReflect .aq-b { overflow: auto; }
+        #askReflect .aq-g { background: #e6e6e6; border-bottom: 1px solid #111; padding: 5px 14px; font-weight: 700; }
+        #askReflect .aq-g small { display: block; font-size: 12px; margin-top: 1px; }
+        #askReflect .aq-r { display: flex; gap: 10px; align-items: baseline; padding: 6px 14px; border-bottom: 1px solid #bbb; }
+        #askReflect label.aq-r { cursor: pointer; }
+        #askReflect .aq-r b { flex: 0 0 104px; font-weight: 700; } #askReflect .aq-r span { flex: 1; font-variant-numeric: tabular-nums; }
+        #askReflect .aq-r .aq-off { color: #b00020; font-weight: 700; }
+        #askReflect .aq-f { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-top: 1.5px solid #111; }
+        #askReflect .aq-f span { flex: 1; font-size: 12px; }
+        #askReflect button { border: 1px solid #111; border-radius: 0; background: #fff; color: #111; padding: 6px 14px; font-size: 13px; cursor: pointer; }
+        #askReflect button.go { background: #111; color: #fff; } #askReflect button[disabled] { opacity: .35; cursor: default; }
+      </style><div class="aq"><div class="aq-h">${ymd(targetDate).slice(5).replace('-', '/').replace(/^0/, '')}（${WEEKDAYS[targetDate.getDay()]}）の仮WSを、らくしふに反映</div><div class="aq-b">` +
+        (free.length ? `<div class="aq-g">シフトの時間 ${free.length}件</div>${free.map(line).join('')}` : '') +
+        (held.length ? `<div class="aq-g">確定済みの人 ${held.length}件<small>反映すると確定が外れます。変える人だけ選び、反映した後に らくしふで確定し直してください</small></div>${held.map(line).join('')}` : '') +
+        (asg.length ? `<div class="aq-g">割り当て ${asg.length}件</div><label class="aq-r"><input type="checkbox" data-asg="1" checked><b>まとめて反映</b><span>${[...new Set(asg.map((r) => r.name))].map(esc).join('・')}</span></label>` : '') +
+        (man.length ? `<div class="aq-g">ここでは反映しません（らくしふで手で直す）</div>${man.map((r) => `<div class="aq-r"><b>${esc(r.name)}</b><span>${clean(r.desc)}</span></div>`).join('')}` : '') +
+        `</div><div class="aq-f"><span>確定送信・削除はしません</span><button data-k="x">やめる</button><button class="go" data-k="go"></button></div></div>`;
+      const boxes = () => [...d.querySelectorAll('input[data-i]:checked')].map((c) => rf[+c.dataset.i]);
+      const asgOn = () => !!d.querySelector('input[data-asg]:checked');
+      const paint = () => { const n = boxes().length, b = d.querySelector('.go'); b.disabled = !n && !asgOn();
+        b.textContent = `反映する（時間${n}件${asg.length ? `・割り当て${asgOn() ? 'あり' : 'なし'}` : ''}）`; };
+      const close = (v) => { d.remove(); done(v); };
+      d.addEventListener('change', paint);
+      d.addEventListener('click', (ev) => { const k = ev.target.dataset && ev.target.dataset.k;
+        if (k === 'x') close(null); if (k === 'go') close({ rows: boxes(), asg: asgOn() }); });
+      shadow.appendChild(d); paint();
+    });
   }
   async function waitFor(fn, ms) {
     const t0 = Date.now();
@@ -6605,12 +6644,19 @@
       sched: { id: ex.id, rest_times: ex.rest_times || [], store_tasks: out } };
   }
   async function buildReflectPlan(date) {
-    const [draftR, cur, taskMap] = await Promise.all([
+    const [draftR, raw, taskMap] = await Promise.all([
       draftApi('/api/aws-day?date=' + ymd(date)),   // 2026-12-15〜 仮WS（旧=原案 /api/draft-day）
       fetchInstructedRaw(date),
       fetchStoreTaskMap(new URLSearchParams(location.search).get('s')).catch(() => ({})),
     ]);
     if (!draftR || !draftR.ok) throw new Error('スケジューラー未達（仮WSが取れません）');
+    // ★他店の線（応援先・兼任先の勤務や休み）は絶対に触らない。この店の線だけで判定する
+    //   （2026-12-17: 他店の確定済み勤務を「仮WSに居ない＝休み」と判定して休みに書き換えていた）
+    const own = (x) => String(x.attending_store_id) === String(raw.storeId);
+    const cur = { ...raw, list: raw.list.filter(own) };
+    const away = {};   // uid → 他店での勤務（時間が重なる人は手動に回す）
+    for (const x of raw.list) if (!own(x) && !x.off && x.start_as_min != null && x.end_as_min != null) (away[x.user_id] ||= []).push(x);
+    const splitOk = new Set();   // F/Kに分かれて引かれているが中身は仮WSと同じ人（引き直さない）
     const nameToTaskId = {};
     for (const [id, nm] of Object.entries(taskMap)) nameToTaskId[nm] = +id;
     const asg = draftR.data.assignments || [];
@@ -6700,6 +6746,11 @@
       }
       if (!g.gid) { manualRow(`区分${g.glabel}の所属が不明→手動`); continue; }
       const s = merged[0].s, e = merged[0].e;
+      const out = (away[uid] || []).filter((x) => x.start_as_min < e && x.end_as_min > s);
+      if (out.length) {
+        manualRow(`${hm(s)}-${hm(e)}：他店（店番${out[0].attending_store_id}）の ${out.map((x) => `${hm(x.start_as_min)}-${hm(x.end_as_min)}`).join('・')} と時間が重なる→手動で確認（他店の線には触りません）`);
+        continue;
+      }
       // 休憩は全バーから拾う（本体がポジション区間で表現される人でも取りこぼさない）。同一休憩は重複除去。
       const restSeen = new Set();
       const rests = [].concat(...g.bars.map((b) => b.rests || []))
@@ -6715,6 +6766,22 @@
         const id = nameToTaskId[t.task];
         if (id && t.s === s && t.e === e) fullTaskIds.push(id);
         else if (id) partialTasks += 1;
+      }
+      // 1人の中でF/Kが分かれる日: 仮WSは多い方の区分1本にまとめて渡ってくる（gen=本当の内訳）。らくしふ側が
+      // 内訳どおりF線・K線に分けて引かれているなら同じシフト＝引き直さない（引き直すと確定が外れる）
+      const gen = g.bars.length === 1 && g.bars[0].gen;
+      const bs2 = (curByUser[uid] || []).filter((x) => !x.off && x.start_as_min != null && x.end_as_min != null)
+        .sort((a, b) => a.start_as_min - b.start_as_min);
+      if (gen && bs2.length > 1 && bs2.every((x) => x.attending_genre_id === 2 || x.attending_genre_id === 3)
+        && bs2[0].start_as_min === s && bs2[bs2.length - 1].end_as_min === e
+        && bs2.every((x, i) => !i || x.start_as_min === bs2[i - 1].end_as_min)
+        && restEq(bs2.flatMap((x) => apiRestToMin(x.rest_times)).sort((a, b) => a[0] - b[0]), rests.map((r) => [r[0], r[1]]))
+        && gen.every(([a, b, k]) => bs2.every((x) => x.start_as_min >= b || x.end_as_min <= a
+          || (k !== 'F' && k !== 'K') || g2label(x.attending_genre_id) === k))) {
+        splitOk.add(uid);
+        rows.push({ kind: 'match', user_id: uid, name: g.name, genre: g2label(g.gid), manual: true,
+          desc: `${bs2.map((x) => `${g2label(x.attending_genre_id)} ${hm(x.start_as_min)}-${hm(x.end_as_min)}`).join(' ＋ ')}${restLabel}` });
+        continue;
       }
       const genreId = g.gid;
       const existing = curByUG[curKey(uid, genreId)] || [];
@@ -6846,6 +6913,7 @@
     for (const s of cur.list) {
       if (s.off || s.start_as_min == null || s.end_as_min == null) continue;    // 既に休み/時間なし
       if (s.attending_genre_id !== 2 && s.attending_genre_id !== 3) continue;    // F/K以外は対象外
+      if (splitOk.has(s.user_id)) continue;
       if (draftCoversG(s.user_id, s.attending_genre_id, s.start_as_min, s.end_as_min)) continue; // 同区分の原案勤務と重なる→残す
       const gl = g2label(s.attending_genre_id);
       rows.push({
@@ -6885,6 +6953,14 @@
     // 名前順。ただし同じ人では 引き直し/休み を新規より先に（既存線を縮めてから新規を引く＝重複回避）
     const kindOrd = (r) => (r.kind === 'off' ? 0 : r.kind === 'retime' ? 1 : r.kind === 'create' ? 2 : 3);
     rows.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'ja') || (kindOrd(a) - kindOrd(b)));
+    // ★確定済み（共有済み）の線を書き換えると確定が外れる。まとめて反映からは外し、本人が1件ずつ選んだ時だけ引く（2026-12-17 本人「はい、直して」）。
+    //   同じ人に確定済みの行があれば、その人の他の行（新規など）も一緒に選んでもらう（片方だけ引くと時間が重なって弾かれる）
+    for (const r of rows) {
+      const b = r.bar_id && cur.list.find((x) => x.id === r.bar_id);
+      r.shared = !!(b && (b.is_shared || b.is_fixed));
+    }
+    const sharedUid = new Set(rows.filter((r) => r.shared && !r.manual).map((r) => r.user_id));
+    for (const r of rows) r.hold = !r.manual && sharedUid.has(r.user_id);
     rows.splitSkipped = splitSkipped;   // 分割勤務で弾いた件数（表示用）
     return rows;
   }
@@ -6897,12 +6973,13 @@
     try {
       reflectRows = await buildReflectPlan(targetDate);
     } catch (e) { el.innerHTML = `<span class="err">失敗: ${esc(e.message)}</span>`; return; }
-    const auto = reflectRows.filter((r) => !r.manual);
+    const auto = reflectRows.filter((r) => !r.manual && !r.hold);
+    const held = reflectRows.filter((r) => r.hold);
     const matched = reflectRows.filter((r) => r.kind === 'match');
     const manual = reflectRows.filter((r) => r.manual && r.kind !== 'match');
     if (!reflectRows.length) { el.innerHTML = '<span class="allok">✓ 仮WSどおり引けています（引く線なし）</span>'; return; }
     const rowHtml = (r, i) => {
-      const label = r.kind === 'create' ? '線を引く' : r.kind === 'off' ? '休みにする' : '引き直す';
+      const label = (r.hold ? '確定を外して' : '') + (r.kind === 'create' ? '線を引く' : r.kind === 'off' ? '休みにする' : '引き直す');
       const btn = r.manual ? '<span class="muted" style="font-size:11px">要手動</span>'
         : `<button class="rap" data-i="${i}">${label}</button>`;
       return `<div class="rrow ${r.kind}" data-i="${i}">` +
@@ -6920,6 +6997,7 @@
       `<div class="rf-warn">仮WSどおりにらくしふへ線を引きます。1行ずつご確認のうえボタンを押してください` +
       `（削除・確定送信は行いません）。${rfCsrf() ? '' : '<b>⚠CSRFトークン未検出：このページをリロードしてください</b>'}</div>` +
       `<div class="rsum">反映できる ${auto.length}件（引く/引き直す/休みにする）`
+      + `${held.length ? ` ／ <b>確定済みの人 ${held.length}件＝1件ずつ押した時だけ（押すと確定が外れます）</b>` : ''}`
       + `${manual.length ? ` ／ 要手動 ${manual.length}件` : ''}${matched.length ? ` ／ 一致 ${matched.length}件` : ''}`
       + `${reflectRows.splitSkipped ? ` ／ 分割勤務 ${reflectRows.splitSkipped}人は対象外` : ''}</div>` +
       (auto.length ? `<div style="margin:2px 0"><button id="reflectAll" title="上から順に1件ずつ反映（各件の成否を表示）">▶ ${auto.length}件をまとめて反映</button></div>` : '') +
@@ -6941,6 +7019,9 @@
 
   // 1行分の実書き込み（POST=新規 / PUT=引直・休み）。DOM非依存。確定には触れない。
   async function reflectRequest(r, token) {
+    const here = new URLSearchParams(location.search).get('s');
+    if (String(r.payload.schedule.attending_store_id) !== String(here)) throw new Error('他店の線なので書き込みません');
+    if (r.hold && !r.picked) throw new Error('確定済みのシフトなので、1件ずつ選んだ時だけ反映します');
     if (r.trim && !r.trimmed) {   // 勤務時間外になる業務割振を先に切り詰める（そのシフトの区間タスクを置換）
       await taskAssignRequest(r.trim.date, r.trim.storeId, r.trim.genreId, r.trim.sched, token);
       r.trimmed = true;
@@ -6962,7 +7043,7 @@
   }
 
   // 1行を実際にPOST/PUTする。成功でDOMに✓、失敗で赤表示。確定には触れない。
-  async function applyReflectRow(i) {
+  async function applyReflectRow(i, picked) {   // picked=本人がこの行を選んだ（確定済みの行はこれが無いと書かない）
     const r = reflectRows && reflectRows[i];
     if (!r || r.manual) return false;
     const token = rfCsrf();
@@ -6971,6 +7052,7 @@
     const btn = rowEl && rowEl.querySelector('.rap');
     if (btn) { btn.disabled = true; btn.textContent = '送信中'; }
     try {
+      if (picked) r.picked = true;
       await reflectRequest(r, token);
       if (rowEl) { rowEl.classList.add('done'); rowEl.classList.remove('err'); }
       if (btn) { btn.textContent = '✓ 反映'; btn.disabled = true; }
@@ -7008,8 +7090,8 @@
       const day = days[k];
       try {
         const rows = await buildReflectPlan(parseYmd(day));
-        const auto = rows.filter((r) => !r.manual && r.kind !== 'match');
-        const manual = rows.filter((r) => r.manual && r.kind !== 'match');
+        const auto = rows.filter((r) => !r.manual && !r.hold && r.kind !== 'match');
+        const manual = rows.filter((r) => (r.manual || r.hold) && r.kind !== 'match');   // 確定済みの人はその日の画面で1件ずつ
         if (auto.length) {
           const c = { create: 0, retime: 0, off: 0 };
           for (const r of auto) c[r.kind] = (c[r.kind] || 0) + 1;
@@ -7036,7 +7118,7 @@
     };
     box.innerHTML =
       `<div class="rf-warn">相違のある ${monthScan.length}日・計${total}件。チェックした日を上から順に反映します` +
-      `（引く/引き直す/休みにする。削除・確定送信はしません／手動分は入りません）。</div>` +
+      `（引く/引き直す/休みにする。削除・確定送信はしません／手動分と、確定済みの人は入りません）。</div>` +
       `<div style="margin:3px 0"><button id="rmAllToggle">全解除</button> ` +
       `<button id="rmRun">▶ 選択した日を反映</button></div>` +
       monthScan.map(rowHtml).join('');
@@ -7160,7 +7242,7 @@
     for (let i = 0; i < days.length; i++) {
       paint(`① 外枠 反映中… ${i + 1}/${days.length}日（${ok}件${ng ? ` / 失敗${ng}` : ''}）`);
       let rows; try { rows = await buildReflectPlan(parseYmd(days[i])); } catch { continue; }
-      for (const r of rows.filter((x) => !x.manual && x.kind !== 'match')) {
+      for (const r of rows.filter((x) => !x.manual && !x.hold && x.kind !== 'match')) {
         try { await reflectRequest(r, token); ok += 1; }
         catch (e) { ng += 1; reportReflectFailure('外枠(期間)', parseYmd(days[i]), r, e); }
       }
@@ -7289,6 +7371,7 @@
     const nameOf = {};
     for (const u of cur.users) nameOf[u.id] = (u.name || '').replace(/\s+/g, ' ').trim();
     const bars = cur.list.filter((s) => !s.off && s.start_as_min != null && s.end_as_min != null
+      && String(s.attending_store_id) === String(cur.storeId)   // 他店の線には付けない
       && (s.attending_genre_id === 2 || s.attending_genre_id === 3));
     // 実働（休憩控除）。長い順の判定に使う
     const netLen = (s) => {
@@ -8216,13 +8299,13 @@
       return;
     }
     const one = ev.target.closest('.rap');
-    if (one) { const i = +one.dataset.i; const ok = await withReflectLock(() => applyReflectRow(i)); scheduleReload(ok); return; }
+    if (one) { const i = +one.dataset.i; const ok = await withReflectLock(() => applyReflectRow(i, true)); scheduleReload(ok); return; }
     if (ev.target.id === 'reflectAll') {
       const btn = ev.target;
       const n = await withReflectLock(async () => {
         btn.disabled = true;
         const targets = (reflectRows || [])
-          .map((r, i) => ({ r, i })).filter((x) => !x.r.manual && !x.r.applied);
+          .map((r, i) => ({ r, i })).filter((x) => !x.r.manual && !x.r.hold && !x.r.applied);
         let w = 0;
         for (const { i } of targets) { if (await applyReflectRow(i)) w += 1; }   // 1件ずつ順に
         btn.textContent = '完了';
