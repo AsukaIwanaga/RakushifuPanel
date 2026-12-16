@@ -6912,6 +6912,9 @@
       if (s.off || s.start_as_min == null || s.end_as_min == null) continue;    // 既に休み/時間なし
       if (s.attending_genre_id !== 2 && s.attending_genre_id !== 3) continue;    // F/K以外は対象外
       if (splitOk.has(s.user_id)) continue;
+      // 区分変更で引き直す線（F→K など）は同じ線を使い回す。ここで「休みにする」も出すと、先に休みにしてしまい
+      // 後の引き直しが 400 (comparison of Integer with nil) で落ちて、その人が休みのまま残る（2026-12-17 1/2分で発生）
+      if (rows.some((r) => r.kind === 'retime' && r.bar_id === s.id)) continue;
       if (draftCoversG(s.user_id, s.attending_genre_id, s.start_as_min, s.end_as_min)) continue; // 同区分の原案勤務と重なる→残す
       const gl = g2label(s.attending_genre_id);
       rows.push({
